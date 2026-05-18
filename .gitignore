@@ -30,3 +30,4 @@ data/*.json
 *.pickle
 .prime
 secrets.env
+*.html
