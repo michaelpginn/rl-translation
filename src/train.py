@@ -135,6 +135,12 @@ def train(
             optimizer.zero_grad()
 
             for batch_idx, english_sentences in enumerate(train_loader):
+                verbose_step = (
+                    (num_batch_rollouts + 1) % config.grad_acc_steps == 0
+                    and num_optimizer_steps
+                    % config.eval_every_n_steps
+                    == 0
+                )
                 # 1. Generate rollouts
                 (
                     fwd_prompts,
@@ -144,7 +150,7 @@ def train(
                     backtranslations,
                     rewards,
                 ) = generate_translations_and_rewards(
-                    model, tokenizer, english_sentences, config
+                    model, tokenizer, english_sentences, config, log=verbose_step
                 )
                 acc_fwd_prompts.append(fwd_prompts)
                 acc_fwd_completions.append(fwd_completions)

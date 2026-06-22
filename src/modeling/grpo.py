@@ -21,6 +21,7 @@ def generate_translations_and_rewards(
     tokenizer: Any,
     english_sentences: list[str],
     config: ExperimentConfig,
+    log = True,
 ):
     """Generates translations and computes round-trip rewards.
 
@@ -100,6 +101,7 @@ def generate_translations_and_rewards(
         english_sentences,
         fwd_texts,
         all_bwd_completions,
+        log=log
     )
     backward_rewards = backward_rewards.to(model.device)
 
