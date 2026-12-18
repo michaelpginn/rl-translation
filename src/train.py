@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader, DistributedSampler
 from tqdm import tqdm
 
 import wandb
-from src.config.config import ExperimentConfig
+from src.config import ExperimentConfig
 from src.data import EvalDataset, FineWebTrainDataset, NLLBTrainDataset
 from src.distributed import DistributedConfig
 from src.evaluate import evaluate
@@ -137,9 +137,7 @@ def train(
             for batch_idx, english_sentences in enumerate(train_loader):
                 verbose_step = (
                     (num_batch_rollouts + 1) % config.grad_acc_steps == 0
-                    and num_optimizer_steps
-                    % config.eval_every_n_steps
-                    == 0
+                    and num_optimizer_steps % config.eval_every_n_steps == 0
                 )
                 # 1. Generate rollouts
                 (

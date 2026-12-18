@@ -31,3 +31,7 @@ data/*.json
 .prime
 secrets.env
 *.html
+
+# Wikivoyage dump
+data/enwikivoyage-*.xml*
+data/enwikibooks-*.xml*

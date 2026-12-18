@@ -5,24 +5,27 @@ from __future__ import annotations
 import argparse
 import logging
 import random
+from pathlib import Path
+from time import time
 from typing import Any
 
 import torch
 from transformers import AutoModelForCausalLM, AutoModelForSeq2SeqLM, AutoTokenizer
 
 import wandb
-from src.config import ExperimentConfig, config_to_dataclass
+from src.config import load_config, save_config
 from src.data import FloresEvalDataset, NLLBEvalDataset
 from src.distributed import cleanup_distributed, setup_distributed
 from src.evaluate import evaluate
 from src.evaluate_correlation import evaluate_correlation
 from src.train import train
 
+random.seed(0)
+torch.manual_seed(0)
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="RL Translation Cycles: GRPO for low-resource translation"
-    )
+    parser = argparse.ArgumentParser(description="RL translation")
     parser.add_argument(
         "config",
         type=str,
@@ -35,31 +38,52 @@ def main() -> None:
         default=[],
         help="Config overrides as key=value pairs",
     )
+    parser.add_argument(
+        "--destination",
+        "-d",
+        type=str,
+        help="Destination folder. If not provided, will use results/<timestamp>-<label>",
+        default=None,
+    )
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args()
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.debug else logging.INFO,
-        format="\033[90m%(asctime)s \033[36m[%(levelname)s] \033[1;33m%(module)s\033[0m: %(message)s",
-    )
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("httpcore").setLevel(logging.WARNING)
-    logger = logging.getLogger(__name__)
-
-    config = config_to_dataclass(args.config, args.overrides, ExperimentConfig)
     dist_config = setup_distributed()
-    random.seed(0)
-    torch.manual_seed(0)
+    if dist_config.is_main:
+        logging.basicConfig(
+            level=logging.DEBUG if args.debug else logging.INFO,
+            format="\033[90m%(asctime)s \033[36m[%(levelname)s] \033[1;33m%(module)s\033[0m: %(message)s",
+        )
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
+    else:
+        # Disable logging on non-main ranks
+        logging.disable(logging.WARNING)
+
+    logger = logging.getLogger(__name__)
+    assert (config_path := Path(args.config)).exists()
+    config = load_config(config_path, args.overrides)
+
+    if args.destination is None:
+        timestamp = str(int(time()))
+        experiment_folder = (
+            Path() / "results" / "ungrouped" / (str(timestamp) + args.label)
+        )
+    else:
+        experiment_folder = Path(args.destination)
+    experiment_folder.mkdir(parents=True, exist_ok=True)
+    if dist_config.distributed:
+        torch.distributed.barrier()
 
     if dist_config.is_main:
-        logger.info(f"Config: {config}")
-        logger.info(f"Mode: {config.mode}")
-        wandb.init(
+        run = wandb.init(
             project=config.wandb_project,
             name=config.wandb_run_name,
             config={**vars(config), "distributed": vars(dist_config)},
         )
-        # log_pip_freeze_artifact(f"pip-freeze-{wandb.run.id}")  # type:ignore
+        save_config(config, experiment_folder / "config.yml")
+    else:
+        run = None
 
     try:
         tokenizer = AutoTokenizer.from_pretrained(

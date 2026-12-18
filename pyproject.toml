@@ -19,6 +19,9 @@ dependencies = [
     "transformers>=5.1.0",
     "verifiers>=0.1.11",
     "wandb>=0.24.2",
+    "wikiextractor>=3.1.0",
+    "pysbd>=0.3.4",
+    "mwparserfromhell>=0.7.3",
 ]
 
 [project.optional-dependencies]

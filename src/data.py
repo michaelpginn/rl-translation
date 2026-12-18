@@ -6,6 +6,7 @@ from pathlib import Path
 from pprint import pformat
 from typing import Literal
 
+import datasets
 import nltk
 import pandas as pd
 from datasets import load_dataset
@@ -150,7 +151,7 @@ class NLLBTrainDataset(Dataset):  # type: ignore[type-arg]
         return self.sentences[idx]
 
 
-class NLLBEvalDataset(EvalDataset):  # type: ignore[type-arg]
+class NLLBEvalDataset(Dataset):  # type: ignore[type-arg]
     """Paired sentences from NLLB_MD (to repro)."""
 
     def __init__(
@@ -176,3 +177,53 @@ class NLLBEvalDataset(EvalDataset):  # type: ignore[type-arg]
             "eng": self.dataset[idx]["sentence_eng_Latn"],
             "tgt": self.dataset[idx][f"sentence_{self.lang}"],
         }
+
+
+class WikiDataset(Dataset):
+    def __init__(
+        self,
+        config: ExperimentConfig,
+    ):
+        """Loads a dataset from Wikinews, Wikijunior, and Wikivoyage, which matches the data used to produce FLORES.
+        As FLORES was created in 2021, we filter to only articles 2021 or later so there is minimal overlap.
+        """
+        logger.info(
+            f"Loading Wikimedia ({config.train_dataset_subset}), "
+            f"extracting {config.train_num_sentences} sentences"
+        )
+        num_per_dataset = config.train_num_sentences // 3
+
+        logger.info("(1/3) loading Wikinews and filtering to >= 2021")
+        wikinews = load_dataset(
+            "parquet",
+            data_files="hf://datasets/malteos/wikinews/en/*.parquet",
+            split="train",
+        )
+        wikinews = (
+            wikinews.filter(lambda r: r["article_year"] >= 2021)
+            .shuffle(seed=0)
+            .select(range(num_per_dataset))
+        )
+
+        logger.info("(2/3) loading Wikibooks, filtering books used in FLORES")
+        wikibooks = (
+            load_dataset("lecslab/wikibooks-exclude-flores")
+            .shuffle(seed=0)
+            .select(range(num_per_dataset))
+        )
+
+        logger.info("(3/3) loading Wikivoyage, filtering books used in FLORES")
+        wikivoyage = (
+            load_dataset("lecslab/wikivoyage-exclude-flores")
+            .shuffle(seed=0)
+            .select(range(config.train_num_sentences - 2 * num_per_dataset))
+        )
+        self.dataset = datasets.concatenate_datasets(
+            [wikinews, wikibooks, wikivoyage]
+        ).shuffle(seed=0)
+
+    def __len__(self) -> int:
+        return len(self.dataset)  # type:ignore
+
+    def __getitem__(self, idx: int) -> dict:
+        return self.dataset[idx]
